@@ -83,6 +83,7 @@ from .coordinator import (
     signals_changed_topic,
 )
 from .models import TeslaTelemetryConfigEntry
+from .vehicle_time import VehicleTimeMixin
 from .signals import (
     generic_entity_signals,
     generic_unique_id,
@@ -216,7 +217,7 @@ def _async_setup_generic_sensors(
 # ---------------------------------------------------------------------------
 # Base
 # ---------------------------------------------------------------------------
-class _BaseTelemetrySensor(RestoreSensor):
+class _BaseTelemetrySensor(VehicleTimeMixin, RestoreSensor):
     """Subscribe to one signal and call `_handle` on every sample.
 
     Inherits ``RestoreSensor`` so the last value survives a restart — the
@@ -235,6 +236,7 @@ class _BaseTelemetrySensor(RestoreSensor):
     async def async_added_to_hass(self) -> None:
         sample = self._coordinator.get(self._signal_name)
         if sample is not None:
+            self._note_sample(sample)
             self._handle(sample)
         else:
             await self._async_restore_last()
@@ -260,6 +262,7 @@ class _BaseTelemetrySensor(RestoreSensor):
 
     @callback
     def _on_sample(self, sample: SignalSample) -> None:
+        self._note_sample(sample)
         self._handle(sample)
         if self.hass is not None:
             self.async_write_ha_state()
@@ -797,6 +800,7 @@ class AvgBatteryTempSensor(_BaseTelemetrySensor):
 
     @callback
     def _on_either_sample(self, sample: SignalSample) -> None:
+        self._note_sample(sample)
         self._recompute()
         if self.hass is not None:
             self.async_write_ha_state()

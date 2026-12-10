@@ -36,6 +36,7 @@ from .coordinator import (
     signal_dispatcher_topic,
 )
 from .models import TeslaTelemetryConfigEntry
+from .vehicle_time import VehicleTimeMixin
 from .values import value_as_float
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,7 +56,7 @@ async def async_setup_entry(
     )
 
 
-class _BaseTelemetryTracker(TrackerEntity, RestoreEntity):
+class _BaseTelemetryTracker(VehicleTimeMixin, TrackerEntity, RestoreEntity):
     """Shared plumbing — dispatcher subscription, lat/lon storage.
 
     Inherits ``RestoreEntity`` so the last position survives a restart — the
@@ -119,9 +120,10 @@ class LocationTracker(_BaseTelemetryTracker):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
-        if self._heading is None:
-            return None
-        return {"heading": self._heading}
+        attrs = dict(super().extra_state_attributes or {})
+        if self._heading is not None:
+            attrs["heading"] = self._heading
+        return attrs or None
 
     async def async_added_to_hass(self) -> None:
         last = None
@@ -139,6 +141,7 @@ class LocationTracker(_BaseTelemetryTracker):
 
     @callback
     def _on_heading(self, sample: SignalSample) -> None:
+        self._note_sample(sample)
         heading = value_as_float(sample.value)
         if heading is None:
             # An `invalid` sample (no GPS fix) keeps the last good heading.
@@ -149,6 +152,7 @@ class LocationTracker(_BaseTelemetryTracker):
 
     @callback
     def _on_location(self, sample: SignalSample) -> None:
+        self._note_sample(sample)
         if sample.value.HasField("location_value"):
             lv = sample.value.location_value
             self._latitude = lv.latitude
@@ -202,6 +206,7 @@ class RouteTracker(_BaseTelemetryTracker):
 
     @callback
     def _on_name(self, sample: SignalSample) -> None:
+        self._note_sample(sample)
         if sample.value.HasField("string_value") and sample.value.string_value:
             self._destination_name = sample.value.string_value
         else:
@@ -211,6 +216,7 @@ class RouteTracker(_BaseTelemetryTracker):
 
     @callback
     def _on_location(self, sample: SignalSample) -> None:
+        self._note_sample(sample)
         if sample.value.HasField("location_value"):
             lv = sample.value.location_value
             self._latitude = lv.latitude

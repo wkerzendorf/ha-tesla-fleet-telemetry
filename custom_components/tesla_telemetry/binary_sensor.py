@@ -39,6 +39,7 @@ from .coordinator import (
     signal_dispatcher_topic,
 )
 from .models import TeslaTelemetryConfigEntry
+from .vehicle_time import VehicleTimeMixin
 from .values import (
     value_as_bool,
     value_as_door_state,
@@ -129,7 +130,7 @@ async def async_setup_entry(
 # ---------------------------------------------------------------------------
 # Base
 # ---------------------------------------------------------------------------
-class _BaseTelemetryBinarySensor(BinarySensorEntity, RestoreEntity):
+class _BaseTelemetryBinarySensor(VehicleTimeMixin, BinarySensorEntity, RestoreEntity):
     """Subscribe to one signal and pass each sample to ``_handle``.
 
     Inherits ``RestoreEntity`` so the last on/off state survives a restart —
@@ -148,6 +149,7 @@ class _BaseTelemetryBinarySensor(BinarySensorEntity, RestoreEntity):
     async def async_added_to_hass(self) -> None:
         sample = self._coordinator.get(self._signal_name)
         if sample is not None:
+            self._note_sample(sample)
             self._handle(sample)
         else:
             last = await self.async_get_last_state()
@@ -165,6 +167,7 @@ class _BaseTelemetryBinarySensor(BinarySensorEntity, RestoreEntity):
 
     @callback
     def _on_sample(self, sample: SignalSample) -> None:
+        self._note_sample(sample)
         self._handle(sample)
         if self.hass is not None:
             self.async_write_ha_state()
